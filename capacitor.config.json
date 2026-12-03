@@ -1,0 +1,8 @@
+{
+  "appId": "com.tomfinder.app",
+  "appName": "TomFinder",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "http"
+  }
+}

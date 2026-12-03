@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="Identifique o tom, campo harmônico, modulações e região vocal de qualquer música." />
+  <title>TomFinder — Detector de Tom Musical</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="logo">🎵</span>
+        <div>
+          <h1>TomFinder</h1>
+          <p class="subtitle">Detector de Tonalidade &amp; Melodia</p>
+        </div>
+      </div>
+      <button id="installBtn" class="btn-install hidden" type="button">Instalar App</button>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="file" type="button">📁 Arquivo</button>
+      <button class="tab" data-tab="mic" type="button">🎙️ Microfone</button>
+      <button class="tab" data-tab="youtube" type="button">▶️ YouTube</button>
+    </nav>
+
+    <!-- ABA ARQUIVO -->
+    <section id="tab-file" class="panel active">
+      <label class="dropzone" for="fileInput">
+        <input id="fileInput" type="file" accept="audio/*" hidden />
+        <div class="drop-icon">🎧</div>
+        <strong>Toque para escolher um áudio</strong>
+        <span>MP3, WAV, M4A, OGG (funciona 100% offline)</span>
+      </label>
+    </section>
+
+    <!-- ABA MICROFONE -->
+    <section id="tab-mic" class="panel">
+      <div class="mic-box">
+        <button id="micToggleBtn" class="btn-primary" type="button">🎙️ Iniciar Escuta ao Vivo</button>
+        <p class="hint">Aproxime do som, cante ou toque um instrumento. O tom vai sendo refinado em tempo real.</p>
+        <div id="liveNoteBox" class="live-note hidden">
+          <div class="live-current">
+            <span class="label">Nota atual</span>
+            <strong id="liveNoteName">--</strong>
+            <small id="liveNoteFreq">0 Hz</small>
+          </div>
+          <div class="live-current">
+            <span class="label">Mais aguda</span>
+            <strong id="liveMaxNote">--</strong>
+            <small id="liveSamples">0 amostras</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA YOUTUBE -->
+    <section id="tab-youtube" class="panel">
+      <form id="ytForm" class="yt-form">
+        <input id="ytUrl" type="url" placeholder="Cole o link do YouTube (https://...)" required />
+        <label class="label" for="ytServer">Servidor do YouTube (PC na mesma rede Wi-Fi ou nuvem)</label>
+        <input id="ytServer" type="url" placeholder="http://192.168.1.7:3456" />
+        <button class="btn-primary" type="submit">Analisar Link</button>
+      </form>
+      <p class="hint">O PC precisa estar ligado rodando <code>node server.js</code> na mesma rede Wi-Fi (com <code>yt-dlp</code> e <code>ffmpeg</code>).</p>
+    </section>
+
+    <!-- STATUS / PROGRESSO -->
+    <div id="statusBox" class="status hidden">
+      <div class="spinner"></div>
+      <span id="statusText">Analisando áudio...</span>
+    </div>
+
+    <!-- RESULTADOS -->
+    <main id="results" class="results hidden">
+      <section class="card hero-card">
+        <div class="hero-main">
+          <span class="label">Tom Principal</span>
+          <div id="mainKey" class="key-big">--</div>
+          <div id="mainKeyDetail" class="key-sub">--</div>
+        </div>
+        <div class="hero-meta">
+          <div>
+            <span class="label">Relativa</span>
+            <strong id="relativeKey">--</strong>
+          </div>
+          <div>
+            <span class="label">Confiança</span>
+            <strong id="confidenceVal">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Campo Harmônico Sugerido</h2>
+        <div id="chordsList" class="chips"></div>
+      </section>
+
+      <section class="card">
+        <h2>Análise Melódica / Vocal (estimada)</h2>
+        <div class="vocal-grid">
+          <div class="stat">
+            <span class="label">Nota inicial</span>
+            <strong id="vFirst">--</strong>
+          </div>
+          <div class="stat">
+            <span class="label">Mais grave</span>
+            <strong id="vMin">--</strong>
+          </div>
+          <div class="stat">
+            <span class="label">Mais aguda</span>
+            <strong id="vMax">--</strong>
+          </div>
+          <div class="stat">
+            <span class="label">Região vocal</span>
+            <strong id="vRange">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Distribuição das 12 Notas (Cromagrama)</h2>
+        <div id="chromaBars" class="chroma-bars"></div>
+      </section>
+
+      <section class="card">
+        <h2>Outras Possibilidades &amp; Modulações</h2>
+        <div id="altKeys" class="alt-list"></div>
+        <div id="timeline" class="timeline"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
