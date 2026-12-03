@@ -127,49 +127,142 @@ $('fileInput').addEventListener('change', async (e) => {
   await processArrayBuffer(buf, file.name);
 });
 
-// 2) YouTube (via servidor na nuvem Render ou local)
-const DEFAULT_CLOUD_SERVER = 'https://tom-finder-pwa.onrender.com';
-const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
-let savedServer = localStorage.getItem('tomfinder_server');
-if (!savedServer || savedServer.includes('192.168.') || savedServer.includes('localhost')) {
-  savedServer = isNative ? DEFAULT_CLOUD_SERVER : '';
-  localStorage.setItem('tomfinder_server', savedServer);
+// Helper compartilhado para análise ao vivo (Microfone e Áudio Interno)
+function createLiveAnalyzer(sampleRate, fftSize, ui) {
+  const hann = new Float32Array(fftSize);
+  for (let i = 0; i < fftSize; i++) {
+    hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (fftSize - 1)));
+  }
+  const re = new Float64Array(fftSize);
+  const im = new Float64Array(fftSize);
+  const liveChroma = new Float64Array(12);
+  let samplesCount = 0;
+  let firstNote = null;
+  let minNote = null;
+  let maxNote = null;
+
+  return function pushSamples(timeBuf) {
+    let rms = 0;
+    for (let i = 0; i < timeBuf.length; i++) rms += timeBuf[i] * timeBuf[i];
+    rms = Math.sqrt(rms / timeBuf.length);
+    if (rms < 0.01) return;
+
+    for (let i = 0; i < fftSize; i++) {
+      re[i] = (timeBuf[i] || 0) * hann[i];
+      im[i] = 0;
+    }
+    fft(re, im);
+    for (let b = 1; b < fftSize / 2; b++) {
+      const f = (b * sampleRate) / fftSize;
+      if (f < 65 || f > 2000) continue;
+      const mag = Math.hypot(re[b], im[b]);
+      const pc = ((Math.round(69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12;
+      liveChroma[pc] += mag;
+    }
+
+    const pitch = yinPitch(timeBuf, 0, Math.min(2048, timeBuf.length), sampleRate, 110, 1050);
+    if (pitch && pitch.cmnd < 0.16) {
+      const info = freqToNoteInfo(pitch.freq);
+      ui.noteName.textContent = info.name;
+      ui.noteFreq.textContent = `${pitch.freq.toFixed(1)} Hz`;
+      if (!firstNote) firstNote = info;
+      if (!minNote || info.midi < minNote.midi) minNote = info;
+      if (!maxNote || info.midi > maxNote.midi) maxNote = info;
+      ui.maxNote.textContent = maxNote.name;
+    }
+
+    samplesCount++;
+    ui.samples.textContent = `${samplesCount} leituras`;
+
+    if (samplesCount % 4 === 0) {
+      const keys = detectKeysFromChroma(liveChroma);
+      renderResults({
+        chroma: Array.from(liveChroma),
+        topKeys: keys.slice(0, 4),
+        relative: getRelativeKey(keys[0]),
+        harmonicField: getHarmonicField(keys[0]),
+        segments: [],
+        vocal: {
+          firstNote: firstNote ? firstNote.name : '—',
+          minNote: minNote ? minNote.name : '—',
+          maxNote: maxNote ? maxNote.name : '—',
+          rangeLabel: classifyVocalRange(minNote?.midi, maxNote?.midi)
+        }
+      });
+    }
+  };
 }
-$('ytServer').value = savedServer;
 
-$('ytServer').addEventListener('change', () => {
-  localStorage.setItem('tomfinder_server', $('ytServer').value.trim().replace(/\/+$/, ''));
-});
+// 2) Captura de Áudio Interno do Celular (Android 10+ via plugin nativo Capacitor)
+let sysCapturing = false;
+let sysListeners = [];
+let sysAnalyzer = null;
 
-$('ytForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const url = $('ytUrl').value.trim();
-  if (!url) return;
-  const base = $('ytServer').value.trim().replace(/\/+$/, '');
-  if (isNative && !base) {
-    alert('Informe o endereço do servidor (ex: http://192.168.1.7:3456).');
+function decodePcm16Base64(b64) {
+  const bin = atob(b64);
+  const len = bin.length >> 1;
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    const lo = bin.charCodeAt(i * 2);
+    const hi = bin.charCodeAt(i * 2 + 1);
+    let val = (hi << 8) | lo;
+    if (val >= 0x8000) val -= 0x10000;
+    out[i] = val / 32768.0;
+  }
+  return out;
+}
+
+$('sysToggleBtn').addEventListener('click', async () => {
+  const plugin = window.Capacitor?.Plugins?.InternalAudio;
+  if (!plugin) {
+    alert('A captura de áudio interno só funciona no aplicativo Android (APK) instalado no celular (Android 10+).');
     return;
   }
-  localStorage.setItem('tomfinder_server', base);
-  showStatus('Baixando áudio do YouTube via servidor...');
+
+  if (sysCapturing) {
+    await stopSysCapture(plugin);
+    return;
+  }
+
   try {
-    const endpoint = `${base}/api/youtube?url=${encodeURIComponent(url)}`;
-    const resp = await fetch(endpoint);
-    if (!resp.ok) {
-      const txt = await resp.text();
-      throw new Error(txt || `Erro HTTP ${resp.status}`);
-    }
-    const ct = resp.headers.get('content-type') || '';
-    if (!ct.startsWith('audio/')) {
-      throw new Error(`O servidor (${base || 'local'}) não retornou áudio (${ct}). Verifique se node server.js está rodando no PC.`);
-    }
-    const buf = await resp.arrayBuffer();
-    await processArrayBuffer(buf, 'vídeo do YouTube');
+    sysAnalyzer = createLiveAnalyzer(22050, 4096, {
+      noteName: $('sysNoteName'),
+      noteFreq: $('sysNoteFreq'),
+      maxNote: $('sysMaxNote'),
+      samples: $('sysSamples')
+    });
+
+    const chunkHandle = await plugin.addListener('audioChunk', (data) => {
+      if (!sysCapturing || !data?.pcmBase64) return;
+      sysAnalyzer(decodePcm16Base64(data.pcmBase64));
+    });
+    const errHandle = await plugin.addListener('captureError', async (err) => {
+      await stopSysCapture(plugin);
+      alert(err?.message || 'Erro na captura interna.');
+    });
+    sysListeners = [chunkHandle, errHandle];
+
+    await plugin.startCapture();
+    sysCapturing = true;
+    $('sysToggleBtn').textContent = '⏹️ Parar Captura Interna';
+    $('sysToggleBtn').classList.add('recording');
+    $('sysNoteBox').classList.remove('hidden');
   } catch (err) {
-    hideStatus();
-    alert('Falha ao analisar link do YouTube.\n\nVerifique se o PC está ligado rodando "node server.js" na mesma rede Wi-Fi e se o endereço do servidor está correto.\n\nDetalhe: ' + err.message);
+    await stopSysCapture(plugin);
+    alert('Não foi possível iniciar a captura: ' + (err?.message || err));
   }
 });
+
+async function stopSysCapture(plugin) {
+  sysCapturing = false;
+  for (const h of sysListeners) {
+    try { await h.remove(); } catch {}
+  }
+  sysListeners = [];
+  try { await plugin.stopCapture(); } catch {}
+  $('sysToggleBtn').textContent = '🔊 Capturar Áudio do Celular';
+  $('sysToggleBtn').classList.remove('recording');
+}
 
 // 3) Microfone ao Vivo
 let micState = null;
@@ -191,18 +284,12 @@ $('micToggleBtn').addEventListener('click', async () => {
     source.connect(analyser);
 
     const timeBuf = new Float32Array(analyser.fftSize);
-    const hann = new Float32Array(analyser.fftSize);
-    for (let i = 0; i < hann.length; i++) {
-      hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (hann.length - 1)));
-    }
-    const re = new Float64Array(analyser.fftSize);
-    const im = new Float64Array(analyser.fftSize);
-
-    const liveChroma = new Float64Array(12);
-    let samplesCount = 0;
-    let firstNote = null;
-    let minNote = null;
-    let maxNote = null;
+    const pushSamples = createLiveAnalyzer(ctx.sampleRate, analyser.fftSize, {
+      noteName: $('liveNoteName'),
+      noteFreq: $('liveNoteFreq'),
+      maxNote: $('liveMaxNote'),
+      samples: $('liveSamples')
+    });
 
     $('micToggleBtn').textContent = '⏹️ Parar Escuta';
     $('micToggleBtn').classList.add('recording');
@@ -210,56 +297,7 @@ $('micToggleBtn').addEventListener('click', async () => {
 
     const timer = setInterval(() => {
       analyser.getFloatTimeDomainData(timeBuf);
-      let rms = 0;
-      for (let i = 0; i < timeBuf.length; i++) rms += timeBuf[i] * timeBuf[i];
-      rms = Math.sqrt(rms / timeBuf.length);
-      if (rms < 0.015) return;
-
-      // FFT -> Chroma acumulado
-      for (let i = 0; i < timeBuf.length; i++) {
-        re[i] = timeBuf[i] * hann[i];
-        im[i] = 0;
-      }
-      fft(re, im);
-      for (let b = 1; b < re.length / 2; b++) {
-        const f = (b * ctx.sampleRate) / re.length;
-        if (f < 65 || f > 2000) continue;
-        const mag = Math.hypot(re[b], im[b]);
-        const pc = ((Math.round(69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12;
-        liveChroma[pc] += mag;
-      }
-
-      // YIN -> Nota atual
-      const pitch = yinPitch(timeBuf, 0, 2048, ctx.sampleRate, 110, 1050);
-      if (pitch && pitch.cmnd < 0.16) {
-        const info = freqToNoteInfo(pitch.freq);
-        $('liveNoteName').textContent = info.name;
-        $('liveNoteFreq').textContent = `${pitch.freq.toFixed(1)} Hz`;
-        if (!firstNote) firstNote = info;
-        if (!minNote || info.midi < minNote.midi) minNote = info;
-        if (!maxNote || info.midi > maxNote.midi) maxNote = info;
-        $('liveMaxNote').textContent = maxNote.name;
-      }
-
-      samplesCount++;
-      $('liveSamples').textContent = `${samplesCount} leituras`;
-
-      if (samplesCount % 5 === 0) {
-        const keys = detectKeysFromChroma(liveChroma);
-        renderResults({
-          chroma: Array.from(liveChroma),
-          topKeys: keys.slice(0, 4),
-          relative: getRelativeKey(keys[0]),
-          harmonicField: getHarmonicField(keys[0]),
-          segments: [],
-          vocal: {
-            firstNote: firstNote ? firstNote.name : '—',
-            minNote: minNote ? minNote.name : '—',
-            maxNote: maxNote ? maxNote.name : '—',
-            rangeLabel: classifyVocalRange(minNote?.midi, maxNote?.midi)
-          }
-        });
-      }
+      pushSamples(timeBuf);
     }, 120);
 
     micState = { stream, ctx, timer };

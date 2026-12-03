@@ -27,7 +27,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="file" type="button">📁 Arquivo</button>
       <button class="tab" data-tab="mic" type="button">🎙️ Microfone</button>
-      <button class="tab" data-tab="youtube" type="button">▶️ YouTube</button>
+      <button class="tab" data-tab="internal" type="button">🔊 Áudio Interno</button>
     </nav>
 
     <!-- ABA ARQUIVO -->
@@ -60,15 +60,24 @@
       </div>
     </section>
 
-    <!-- ABA YOUTUBE -->
-    <section id="tab-youtube" class="panel">
-      <form id="ytForm" class="yt-form">
-        <input id="ytUrl" type="url" placeholder="Cole o link do YouTube (https://...)" required />
-        <label class="label" for="ytServer">Servidor do YouTube</label>
-        <input id="ytServer" type="url" placeholder="https://tom-finder-pwa.onrender.com" />
-        <button class="btn-primary" type="submit">Analisar Link</button>
-      </form>
-      <p class="hint">Na primeira análise após inatividade, o servidor gratuito pode levar ~30s para acordar.</p>
+    <!-- ABA ÁUDIO INTERNO DO CELULAR -->
+    <section id="tab-internal" class="panel">
+      <div class="mic-box">
+        <button id="sysToggleBtn" class="btn-primary" type="button">🔊 Capturar Áudio do Celular</button>
+        <p class="hint">Ideal para YouTube e streaming no Android 10+: toque em iniciar, autorize a captura, dê <strong>play</strong> na música em outro app por 10–20s e volte aqui.</p>
+        <div id="sysNoteBox" class="live-note hidden">
+          <div class="live-current">
+            <span class="label">Nota atual</span>
+            <strong id="sysNoteName">--</strong>
+            <small id="sysNoteFreq">0 Hz</small>
+          </div>
+          <div class="live-current">
+            <span class="label">Mais aguda</span>
+            <strong id="sysMaxNote">--</strong>
+            <small id="sysSamples">0 amostras</small>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- STATUS / PROGRESSO -->
