@@ -64,11 +64,11 @@
     <section id="tab-youtube" class="panel">
       <form id="ytForm" class="yt-form">
         <input id="ytUrl" type="url" placeholder="Cole o link do YouTube (https://...)" required />
-        <label class="label" for="ytServer">Servidor do YouTube (PC na mesma rede Wi-Fi ou nuvem)</label>
-        <input id="ytServer" type="url" placeholder="http://192.168.1.7:3456" />
+        <label class="label" for="ytServer">Servidor do YouTube</label>
+        <input id="ytServer" type="url" placeholder="https://tom-finder-pwa.onrender.com" />
         <button class="btn-primary" type="submit">Analisar Link</button>
       </form>
-      <p class="hint">O PC precisa estar ligado rodando <code>node server.js</code> na mesma rede Wi-Fi (com <code>yt-dlp</code> e <code>ffmpeg</code>).</p>
+      <p class="hint">Na primeira análise após inatividade, o servidor gratuito pode levar ~30s para acordar.</p>
     </section>
 
     <!-- STATUS / PROGRESSO -->

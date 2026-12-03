@@ -127,10 +127,15 @@ $('fileInput').addEventListener('change', async (e) => {
   await processArrayBuffer(buf, file.name);
 });
 
-// 2) YouTube (via servidor local ou nuvem)
+// 2) YouTube (via servidor na nuvem Render ou local)
+const DEFAULT_CLOUD_SERVER = 'https://tom-finder-pwa.onrender.com';
 const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
-const savedServer = localStorage.getItem('tomfinder_server');
-$('ytServer').value = savedServer ?? (isNative ? 'http://192.168.1.7:3456' : '');
+let savedServer = localStorage.getItem('tomfinder_server');
+if (!savedServer || savedServer.includes('192.168.') || savedServer.includes('localhost')) {
+  savedServer = isNative ? DEFAULT_CLOUD_SERVER : '';
+  localStorage.setItem('tomfinder_server', savedServer);
+}
+$('ytServer').value = savedServer;
 
 $('ytServer').addEventListener('change', () => {
   localStorage.setItem('tomfinder_server', $('ytServer').value.trim().replace(/\/+$/, ''));
